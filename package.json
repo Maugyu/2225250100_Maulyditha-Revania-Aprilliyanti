@@ -1,0 +1,23 @@
+{
+  "name": "jelajahgaris-server",
+  "private": true,
+  "version": "0.2.0",
+  "description": "API JelajahGaris untuk Netlify Functions (port dari backend FastAPI, ADR-023)",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "vitest run --root server",
+    "cli": "node server/cli.mjs",
+    "dev": "node server/dev-server.mjs"
+  },
+  "dependencies": {
+    "bcryptjs": "2.4.3",
+    "pg": "8.13.1"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.2.17",
+    "vitest": "2.1.8"
+  }
+}

@@ -72,7 +72,10 @@ npm run build        # hasil di frontend/dist/
 
 **Perhatikan:** sebagian PaaS gratis "menidurkan" layanan saat tidak aktif sehingga permintaan pertama lambat. Uji sebelum sesi kelas.
 
-## 4b. Jalur A-praktis — Netlify (frontend) + Render (backend) + Neon (PostgreSQL)
+## 4b. Jalur alternatif — Netlify (frontend) + Render (backend) + Neon
+
+> **Tidak dipakai (Desember 2026):** Render meminta verifikasi kartu kredit. Jalur utama sekarang §4c.
+> `render.yaml` sudah dihapus dari repo; bagian ini disimpan sebagai rujukan.
 
 Konfigurasi sudah ada di repo: `netlify.toml` (root) dan `render.yaml` (root). Semua layanan punya paket gratis.
 Netlify **meneruskan** `/api/*` ke Render, sehingga browser melihat satu domain: tidak perlu `CORS_ORIGINS`
@@ -123,6 +126,61 @@ Remove-Item Env:DATABASE_URL                                 # kembali ke basis 
 - Masuk sebagai peneliti → izinkan Tanya Gari per kelas bila diperlukan (ADR-018).
 
 ### Langkah 5 — Periksa (§8) lalu bagikan URL Netlify ke siswa.
+
+## 4c. Jalur utama (gratis, tanpa kartu) — Netlify (tampilan + API) + Neon (PostgreSQL)
+
+Server API berjalan sebagai **Netlify Function** (`netlify/functions/api.mjs` → `server/`), port JavaScript dari
+backend FastAPI dengan kontrak API yang sama (ADR-023). Konfigurasi sudah ada di `netlify.toml`.
+
+### Langkah 1 — Basis data (Neon)
+1. https://neon.tech → **New Project** → region **AWS Asia Pacific (Singapore)**.
+2. **Connect** → matikan *Connection pooling* → salin *connection string* `postgresql://…?sslmode=require`
+   (rahasia; jangan ditempel ke GitHub).
+
+### Langkah 2 — Siapkan tabel, konten, dan akun (sekali, dari laptop)
+Butuh Node.js (sudah terpasang untuk frontend). Di PowerShell, dari folder proyek:
+
+```powershell
+npm install                                                  # sekali saja (driver PostgreSQL, bcrypt)
+$env:DATABASE_URL = "postgresql://...salinan-dari-Neon..."
+npm run cli -- setup                                         # buat tabel + muat konten U0–U6 (aman diulang)
+npm run cli -- create-researcher --username PENELITI-01      # PIN tampil sekali — catat!
+npm run cli -- create-students --class KLS8A --count 30 --label "Kelas 8A"
+Remove-Item Env:DATABASE_URL
+```
+
+- Daftar kode+PIN siswa tersimpan di `backend/exports/akun_KLS8A.csv` (dikecualikan dari Git — simpan aman).
+- Perintah lain: `reset-pin --username X`, `delete-student --username X`, `delete-class --class X`,
+  `seed-content` (muat ulang konten setelah konten diperbarui).
+- Perintah `demo` (PIN 123456) **ditolak** untuk basis data online.
+
+### Langkah 3 — Variabel lingkungan di Netlify
+Netlify → situs → **Site configuration → Environment variables → Add a variable**:
+
+| Key | Value |
+|---|---|
+| `DATABASE_URL` | connection string Neon |
+| `JWT_SECRET` | teks acak ≥ 32 karakter, mis. hasil `node -e "console.log(require('crypto').randomBytes(36).toString('base64url'))"` |
+| `ENV` | `production` |
+| `GEMINI_API_KEY` | kunci Gemini (opsional; tanpa ini Tanya Gari & AI peneliti nonaktif) |
+
+Opsional: `GEMINI_MODEL` (bawaan `gemini-3.6-flash`), `GEMINI_FALLBACK_MODELS` (bawaan `gemini-3.5-flash-lite`),
+`AI_DEADLINE_MS` (bawaan 20000).
+
+### Langkah 4 — Deploy ulang & periksa
+1. **Deploys → Trigger deploy → Deploy site** (variabel baru berlaku setelah deploy ulang).
+2. Buka `https://<situs>.netlify.app/api/v1/health` → `{"status":"ok",…}`.
+   `SERVER_NOT_CONFIGURED` berarti `DATABASE_URL`/`JWT_SECRET` belum benar.
+3. Masuk sebagai peneliti → izinkan Tanya Gari per kelas bila diperlukan (ADR-018) → daftar periksa §8.
+
+### Catatan
+- Batas fungsi sinkron Netlify (dokumentasi): 60 detik; panggilan Gemini dibatasi tenggat 20 detik termasuk model cadangan.
+- Pembatas login & kuota AI disimpan di basis data (tabel `login_failures`, `ai_chats`, `ai_logs`) sehingga tetap
+  berlaku walau fungsi berjalan di banyak instans.
+- Rute halaman SPA didaftar satu per satu di `netlify.toml` (bukan `/*`) agar tidak menutupi `/api/*`;
+  **tambahkan rute baru di sana** bila App.jsx mendapat halaman baru.
+- Mencoba versi Netlify di laptop: `cd frontend && npm run build`, lalu `npm run dev` di folder proyek →
+  http://localhost:8888 (basis data lokal + akun demo PIN 123456).
 
 ## 5. Jalur B — Satu VPS (SQLite, kendali penuh)
 

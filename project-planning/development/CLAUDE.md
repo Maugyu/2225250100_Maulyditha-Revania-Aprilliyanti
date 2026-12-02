@@ -41,7 +41,8 @@ frontend/ (React + Vite, JavaScript, PWA)  ──HTTPS/JSON /api/v1──▶  ba
 | Lapisan | Teknologi |
 |---|---|
 | Frontend | React 18+, Vite, React Router, CSS Modules + `tokens.css`, KaTeX, `vite-plugin-pwa` |
-| Backend | Python 3.11+, FastAPI, Uvicorn, Pydantic v2, SQLAlchemy 2.x, Alembic |
+| Backend | Python 3.11+, FastAPI, Uvicorn, Pydantic v2, SQLAlchemy 2.x, Alembic (acuan, lokal, VPS) |
+| Server produksi gratis | Netlify Functions (Node 20, ESM) di `server/` + `pg` + `bcryptjs`; Neon PostgreSQL (ADR-023) — **kontrak sama dengan FastAPI; ubah keduanya** |
 | Basis data | SQLite (pengembangan & uji coba awal), siap PostgreSQL |
 | Tes | Vitest + React Testing Library (frontend), pytest (backend), Playwright (E2E, opsional) |
 | Alat | VS Code, Git, GitHub, Chrome DevTools, Lighthouse |

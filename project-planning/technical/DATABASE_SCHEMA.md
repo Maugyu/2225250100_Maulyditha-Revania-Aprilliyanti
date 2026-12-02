@@ -343,3 +343,13 @@ Skema ini divalidasi oleh model Pydantic `ActivityContent` saat *seeding*. Endpo
 4. Jalankan seluruh tes backend terhadap PostgreSQL (lihat [../testing/TESTING_STRATEGY.md](../testing/TESTING_STRATEGY.md)).
 
 Hal yang perlu diwaspadai: SQLite tidak menegakkan panjang `String(n)` dan FK hanya aktif bila `PRAGMA foreign_keys=ON` — aktifkan pragma ini sejak awal agar perilaku sama dengan PostgreSQL.
+
+## Tambahan — `login_failures` (khusus server Netlify Functions, ADR-023)
+
+| Kolom | Tipe | Keterangan |
+|---|---|---|
+| id | SERIAL PK | |
+| username | VARCHAR(30) | Kode pengguna yang dicoba (bukan data pribadi) |
+| failed_at | TIMESTAMPTZ, default now() | Waktu kegagalan; baris > 1 hari dihapus otomatis |
+
+Dipakai untuk pembatasan 5 kegagalan / 15 menit lintas instans serverless. Skema lengkap PostgreSQL: `server/schema.sql`.

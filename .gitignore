@@ -1,5 +1,7 @@
 # Dependensi & build
 node_modules/
+.data/
+.netlify/
 frontend/dist/
 frontend/dev-dist/
 backend/.venv/

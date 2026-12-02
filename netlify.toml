@@ -1,30 +1,62 @@
-# Netlify — frontend (React + Vite PWA). Backend berjalan di Render (lihat render.yaml).
-# Panduan langkah demi langkah: project-planning/testing/DEPLOYMENT_GUIDE.md §4b.
+# Netlify — tampilan (React + Vite PWA) DAN server API (Netlify Functions). Basis data: Neon (PostgreSQL).
+# Panduan langkah demi langkah: project-planning/testing/DEPLOYMENT_GUIDE.md §4c (ADR-023).
 
 [build]
-  base = "frontend"
-  command = "npm run build"
-  publish = "dist"
+  # Folder akar: Netlify memasang dependensi server (package.json akar: pg, bcryptjs),
+  # lalu perintah build memasang & membangun frontend.
+  base = ""
+  command = "npm --prefix frontend ci && npm --prefix frontend run build"
+  publish = "frontend/dist"
 
 [build.environment]
   NODE_VERSION = "20"
 
-# Semua panggilan API diteruskan (proxy) ke server Render, sehingga bagi browser tampilan & API
-# berada di satu domain: tidak perlu CORS dan CSP `connect-src 'self'` tetap berlaku.
-# GANTI alamat di bawah bila Render memberi URL lain (lihat dashboard Render → layanan → URL).
-[[redirects]]
-  from = "/api/*"
-  to = "https://jelajahgaris-api.onrender.com/api/:splat"
-  status = 200
-  force = true
+[functions]
+  directory = "netlify/functions"
+  # Pembundel bawaan Netlify (menyalin node_modules apa adanya) — aman untuk pustaka CommonJS `pg`.
 
-# SPA fallback: rute seperti /beranda atau /modul/pgl dilayani index.html.
+# API: fungsi netlify/functions/api.mjs melayani /api/* lewat `config.path` (tanpa aturan redirect).
+
+# Rute halaman SPA didaftar satu per satu (BUKAN "/*") agar tidak pernah menutupi /api/*.
+# Tambahkan rute baru di sini bila App.jsx mendapat halaman baru.
 [[redirects]]
-  from = "/*"
+  from = "/masuk"
+  to = "/index.html"
+  status = 200
+[[redirects]]
+  from = "/beranda"
+  to = "/index.html"
+  status = 200
+[[redirects]]
+  from = "/peneliti"
+  to = "/index.html"
+  status = 200
+[[redirects]]
+  from = "/gari"
+  to = "/index.html"
+  status = 200
+[[redirects]]
+  from = "/pasang"
+  to = "/index.html"
+  status = 200
+[[redirects]]
+  from = "/asesmen"
+  to = "/index.html"
+  status = 200
+[[redirects]]
+  from = "/asesmen/*"
+  to = "/index.html"
+  status = 200
+[[redirects]]
+  from = "/modul/*"
+  to = "/index.html"
+  status = 200
+[[redirects]]
+  from = "/aktivitas/*"
   to = "/index.html"
   status = 200
 
-# Header keamanan — sama dengan backend (SECURITY_AND_PRIVACY §5, app/core/web.py).
+# Header keamanan — sama dengan backend (SECURITY_AND_PRIVACY §5).
 [[headers]]
   for = "/*"
   [headers.values]

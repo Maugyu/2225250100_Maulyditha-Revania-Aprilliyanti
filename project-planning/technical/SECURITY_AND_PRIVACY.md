@@ -117,3 +117,10 @@ Perangkat bersama (HP keluarga/lab sekolah): tombol "Keluar" selalu tersedia di 
 - [ ] Ekspor CSV hanya pseudonim.
 - [ ] Persetujuan sekolah & orang tua telah diperoleh; `consent_confirmed` diisi.
 - [ ] Cadangan basis data terjadwal dan pemulihan pernah diuji.
+
+## Tambahan — Server Netlify Functions (ADR-023)
+
+- Pembatasan login (5 gagal / 15 menit) dan kuota AI per jam disimpan di basis data, bukan memori, sehingga berlaku di semua instans.
+- Rahasia (`DATABASE_URL`, `JWT_SECRET`, `GEMINI_API_KEY`) hanya di Environment variables Netlify; server menolak melayani
+  (`503 SERVER_NOT_CONFIGURED`) bila `ENV=production` tetapi `JWT_SECRET` < 32 karakter atau `DATABASE_URL` kosong.
+- Respons API diberi `Cache-Control: no-store` agar data siswa tidak tersimpan di cache CDN.

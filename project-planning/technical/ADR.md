@@ -201,3 +201,29 @@
 - **Konteks:** Pemilik meminta maskot Gari di banner beranda bisa bergerak. Ini pengecualian yang disetujui pemilik terhadap PP-03 (tanpa animasi dekoratif) dan ADR-015 (dekorasi hanya di landing).
 - **Keputusan:** Prop `animated` pada `DuckMascot` (CSS murni, tanpa pustaka): badan mengayun pelan, kepala sedikit miring, sayap mengepak, mata berkedip. Diketuk → melompat sekali + bunyi "kwek" (mengikuti sakelar suara). Hanya dipakai di banner beranda, tidak di pemutar aktivitas maupun asesmen, agar tidak menambah beban kognitif saat mengerjakan soal. Animasi mati otomatis bila perangkat memakai `prefers-reduced-motion`.
 - **Konsekuensi:** Beranda sedikit lebih "hidup"; tidak ada informasi matematika yang ditambahkan. Bila uji coba menunjukkan gangguan, cukup hapus prop `animated`.
+
+## ADR-023 — Server API sebagai Netlify Functions (JavaScript) + Neon
+
+- **Konteks:** Pemilik mewajibkan hosting **gratis tanpa kartu**. Render, Koyeb, Railway, Fly.io meminta kartu; Hugging Face
+  Spaces (Docker) kini perlu langganan; PythonAnywhere gratis tidak mendukung FastAPI dengan pasti; Vercel ditolak pemilik.
+  Netlify (sudah dipakai untuk tampilan) hanya menjalankan fungsi JavaScript/Go, bukan server Python.
+- **Keputusan:** Pemilik memilih menulis ulang server menjadi **Netlify Functions** (pilihan 1).
+  1. `server/` berisi port JavaScript (ESM, tanpa kerangka kerja) dari seluruh 31 endpoint FastAPI dengan kontrak yang sama
+     (API_SPECIFICATION.md): format galat, kode galat, validasi `extra="forbid"`, idempotensi `client_id`, peran.
+     Satu fungsi `netlify/functions/api.mjs` melayani `/api/*` lewat `config.path`.
+  2. Basis data **Neon (PostgreSQL)** lewat `pg`. Skema `server/schema.sql` dihasilkan dari model SQLAlchemy (setara migrasi
+     0001–0005) + nilai DEFAULT + penanda `alembic_version` = 0005 agar basis data yang sama tetap dapat dikelola Alembic.
+  3. Hash PIN tetap bcrypt (`bcryptjs`, kompatibel dengan hash `$2b$` Python); JWT HS256 dengan `node:crypto`
+     (tanpa pustaka; menolak `alg` selain HS256).
+  4. Lingkungan serverless tidak berbagi memori, maka pembatas login disimpan di tabel baru `login_failures`, dan kuota AI
+     dihitung dari `ai_chats`/`ai_logs` (lebih ketat daripada versi memori Python).
+  5. Pemeriksa pecahan dipakai bersama dari `frontend/src/lib/math/fraction.js` (satu sumber kebenaran klien & server).
+  6. Ekspor CSV meniru format Python (json.dumps, True/False, waktu `YYYY-MM-DD HH:MM:SS+00:00`) agar skrip analisis tetap berlaku.
+  7. Gemini dibatasi tenggat 20 detik (batas fungsi sinkron Netlify 60 detik); model bawaan `gemini-3.6-flash`, cadangan
+     `gemini-3.5-flash-lite` — dapat diubah lewat variabel lingkungan.
+  8. Pengelolaan akun lewat `npm run cli` dari laptop ke Neon (padanan `python -m app.cli`).
+  9. Dependensi baru (disetujui pemilik lewat pilihan 1): `pg`, `bcryptjs`; dev: `@electric-sql/pglite` (PostgreSQL WASM untuk tes).
+- **Konsekuensi:** Ada dua implementasi server. **Backend FastAPI tetap** sebagai acuan, untuk jalan lokal (`jalankan-server.bat`)
+  dan jalur VPS/Docker; produksi gratis memakai `server/`. Setiap perubahan kontrak API, skema, atau aturan pedagogis di
+  server harus diterapkan di **keduanya** (atau backend Python dinyatakan usang lewat ADR baru). Tes server JS (50 tes,
+  PostgreSQL sungguhan via pglite) mem-port tes Python. Fitur Python yang tidak ikut: `/docs` OpenAPI (memang nonaktif di produksi).

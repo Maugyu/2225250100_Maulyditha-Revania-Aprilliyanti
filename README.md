@@ -97,11 +97,17 @@ Edit `backend/content/pgl/units/u*.json` (atau `assessments/*.json`), naikkan `c
 
 Lihat [project-planning/testing/DEPLOYMENT_GUIDE.md](project-planning/testing/DEPLOYMENT_GUIDE.md). Perintah `demo` diblokir saat `ENV=production`.
 
-## Deploy online (Netlify + Render + Neon)
+## Deploy online (gratis): Netlify + Neon
 
-Frontend di Netlify (`netlify.toml`), backend di Render (`render.yaml`), basis data PostgreSQL di Neon.
-Langkah lengkap: [`project-planning/testing/DEPLOYMENT_GUIDE.md` §4b](project-planning/testing/DEPLOYMENT_GUIDE.md).
-Rahasia (`DATABASE_URL`, `GEMINI_API_KEY`) diisi di dashboard Render — **jangan** di-commit.
+Tampilan **dan** server API di Netlify (`netlify.toml`, `netlify/functions/api.mjs` → `server/`), basis data PostgreSQL
+di Neon. Server Netlify adalah port JavaScript dari backend FastAPI dengan kontrak API yang sama (ADR-023).
+Langkah lengkap: [`project-planning/testing/DEPLOYMENT_GUIDE.md` §4c](project-planning/testing/DEPLOYMENT_GUIDE.md).
+Rahasia (`DATABASE_URL`, `JWT_SECRET`, `GEMINI_API_KEY`) diisi di **Netlify → Environment variables** — jangan di-commit.
+
+```bash
+npm install && npm test          # tes server Netlify (PostgreSQL WASM, tanpa internet)
+npm run cli -- setup             # dengan $env:DATABASE_URL = Neon: buat tabel + muat konten
+```
 
 ## Menjalankan di komputer sendiri (Windows)
 
