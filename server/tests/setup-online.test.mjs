@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 import { describe, expect, it } from 'vitest';
-import { configProblem, loadSettings } from '../lib/config.mjs';
+import { configProblems, loadSettings } from '../lib/config.mjs';
 import { pgliteDb } from '../lib/db.mjs';
 import { cleanNeonUrl, netlifyVariables, prepareDatabase, readGeminiKey } from '../setup-online.mjs';
 
@@ -24,10 +24,11 @@ describe('siapkan-online', () => {
   it('membaca kunci Gemini & menghasilkan variabel yang lolos pengaman produksi', () => {
     expect(readGeminiKey('ENV=x\r\nGEMINI_API_KEY="abc"\r\n')).toBe('abc');
     expect(readGeminiKey('GEMINI_API_KEY=\nGEMINI_MODEL=x')).toBe('');
+    expect(loadSettings({ DATABASE_URL: ` "${URL_OK}" ` }).databaseUrl).toBe(URL_OK); // kutip & spasi ikut tertempel
     const text = netlifyVariables({ url: URL_OK, geminiKey: 'abc' });
     const env = Object.fromEntries(text.trim().split('\n').map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]));
     expect(env.DATABASE_URL).toBe(URL_OK);
-    expect(configProblem(loadSettings(env))).toBeNull();
+    expect(configProblems(loadSettings(env))).toEqual([]);
   });
 
   it('membuat akun sekali saja walau dijalankan dua kali', async () => {

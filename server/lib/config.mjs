@@ -3,14 +3,16 @@
 export const DEV_SECRET = 'dev-only-secret-change-me-please-0123456789';
 
 export function loadSettings(env = process.env) {
+  // Nilai yang ditempel di dashboard sering membawa spasi atau tanda kutip pembungkus.
+  const clean = (v) => String(v || '').trim().replace(/^(["'])(.*)\1$/, '$2').trim();
   const num = (v, d) => (v === undefined || v === '' ? d : Number(v));
   const s = {
     env: env.ENV || 'development',
     // Ekstensi Neon di Netlify menyediakan NETLIFY_DATABASE_URL; DATABASE_URL tetap diutamakan.
-    databaseUrl: env.DATABASE_URL || env.NETLIFY_DATABASE_URL || '',
-    jwtSecret: env.JWT_SECRET || DEV_SECRET,
+    databaseUrl: clean(env.DATABASE_URL) || clean(env.NETLIFY_DATABASE_URL),
+    jwtSecret: clean(env.JWT_SECRET) || DEV_SECRET,
     jwtExpireMinutes: num(env.JWT_EXPIRE_MINUTES, 480),
-    geminiApiKey: (env.GEMINI_API_KEY || '').trim(),
+    geminiApiKey: clean(env.GEMINI_API_KEY),
     // Fungsi Netlify sinkron dibatasi 60 detik: model cepat lebih dulu, cadangan bila sibuk (tenggat AI 20 detik).
     geminiModel: env.GEMINI_MODEL || 'gemini-3.6-flash',
     geminiFallbackModels: env.GEMINI_FALLBACK_MODELS ?? 'gemini-3.5-flash-lite',
@@ -24,11 +26,18 @@ export function loadSettings(env = process.env) {
   return s;
 }
 
-/** Pengaman produksi: rahasia JWT wajib acak & panjang (DEPLOYMENT_GUIDE §2). */
-export function configProblem(s) {
-  if (s.isProduction && (s.jwtSecret === DEV_SECRET || s.jwtSecret.length < 32)) {
-    return 'JWT_SECRET produksi wajib acak, ≥ 32 karakter.';
+/**
+ * Pengaman produksi (DEPLOYMENT_GUIDE §4c): daftar variabel yang bermasalah.
+ * Hanya NAMA variabel & jenis masalahnya, tidak pernah isinya, karena ikut dikirim di respons 503.
+ */
+export function configProblems(s) {
+  if (!s.isProduction) return [];
+  const out = [];
+  if (!s.databaseUrl) out.push({ field: 'DATABASE_URL', issue: 'belum diisi' });
+  else if (!['postgresql://', 'postgres://'].some((x) => s.databaseUrl.startsWith(x))) {
+    out.push({ field: 'DATABASE_URL', issue: 'harus diawali postgresql://' });
   }
-  if (!s.databaseUrl && s.isProduction) return 'DATABASE_URL belum diisi.';
-  return null;
+  if (s.jwtSecret === DEV_SECRET) out.push({ field: 'JWT_SECRET', issue: 'belum diisi' });
+  else if (s.jwtSecret.length < 32) out.push({ field: 'JWT_SECRET', issue: 'kurang dari 32 karakter' });
+  return out;
 }

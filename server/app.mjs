@@ -4,7 +4,7 @@
  * Menerima & mengembalikan objek Request/Response standar web, sehingga sama di Netlify, server lokal, dan tes.
  */
 import { AppError, errorBody, validationError } from './lib/errors.mjs';
-import { configProblem } from './lib/config.mjs';
+import { configProblems } from './lib/config.mjs';
 import { decodeAccessToken } from './lib/security.mjs';
 import authRoutes from './routes/auth.mjs';
 import learningRoutes from './routes/learning.mjs';
@@ -81,10 +81,11 @@ export function createApp({ db, settings, fetchImpl = (...a) => fetch(...a) }) {
     const url = new URL(req.url);
     const path = apiPath(url.pathname);
     try {
-      const problem = configProblem(settings) || (db ? null : 'DATABASE_URL belum diisi.');
-      if (problem) {
-        console.error(`Konfigurasi server belum lengkap: ${problem}`);
-        throw new AppError('SERVER_NOT_CONFIGURED', 'Server belum dikonfigurasi dengan benar. Hubungi peneliti.', 503);
+      const problems = configProblems(settings);
+      if (!db && !problems.length) problems.push({ field: 'DATABASE_URL', issue: 'belum diisi' });
+      if (problems.length) {
+        console.error('Konfigurasi server belum lengkap:', problems.map((p) => `${p.field} ${p.issue}`).join('; '));
+        throw new AppError('SERVER_NOT_CONFIGURED', 'Server belum dikonfigurasi dengan benar. Hubungi peneliti.', 503, problems);
       }
       if (path === null) throw new AppError('NOT_FOUND', 'Endpoint tidak ditemukan.', 404);
       const matches = ROUTES.filter((r) => r.re.test(path));

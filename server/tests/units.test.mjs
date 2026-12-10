@@ -103,6 +103,18 @@ describe('keamanan', () => {
     const r = await t.call('GET', '/health');
     expect(r.status).toBe(503);
     expect(r.json.error.code).toBe('SERVER_NOT_CONFIGURED');
+    expect(r.json.error.details).toEqual([
+      { field: 'DATABASE_URL', issue: 'belum diisi' },
+      { field: 'JWT_SECRET', issue: 'belum diisi' },
+    ]);
+  });
+
+  it('galat konfigurasi menyebut nama variabel, tidak pernah isinya', async () => {
+    const t = await setup({ env: { ENV: 'production', DATABASE_URL: 'alamat-keliru', JWT_SECRET: 'pendek-sekali' } });
+    const r = await t.call('GET', '/health');
+    expect(r.json.error.details.map((d) => d.field)).toEqual(['DATABASE_URL', 'JWT_SECRET']);
+    expect(r.text).not.toContain('alamat-keliru');
+    expect(r.text).not.toContain('pendek-sekali');
   });
 });
 
