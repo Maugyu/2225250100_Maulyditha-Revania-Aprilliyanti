@@ -138,6 +138,9 @@ backend FastAPI dengan kontrak API yang sama (ADR-023). Konfigurasi sudah ada di
    (rahasia; jangan ditempel ke GitHub).
 
 ### Langkah 2 — Siapkan tabel, konten, dan akun (sekali, dari laptop)
+**Cara mudah (Windows):** klik dua kali `siapkan-online.bat`. File ini menjalankan seluruh langkah di bawah lalu menyalin
+variabel Langkah 3 ke papan klip (Netlify: *Import from a .env file*). Cara manual:
+
 Butuh Node.js (sudah terpasang untuk frontend). Di PowerShell, dari folder proyek:
 
 ```powershell
