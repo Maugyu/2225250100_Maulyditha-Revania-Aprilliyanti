@@ -31,7 +31,7 @@ export function readGeminiKey(envText) {
 }
 
 export function netlifyVariables({ url, geminiKey, secret = randomBytes(36).toString('base64url') }) {
-  const lines = [`DATABASE_URL=${url}`, `JWT_SECRET=${secret}`, 'ENV=production'];
+  const lines = [`DATABASE_URL=${url}`, `JWT_SECRET=${secret}`];
   if (geminiKey) lines.push(`GEMINI_API_KEY=${geminiKey}`);
   return `${lines.join('\n')}\n`;
 }

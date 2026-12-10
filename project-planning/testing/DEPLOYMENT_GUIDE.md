@@ -164,8 +164,9 @@ Netlify → situs → **Site configuration → Environment variables → Add a v
 |---|---|
 | `DATABASE_URL` | connection string Neon |
 | `JWT_SECRET` | teks acak ≥ 32 karakter, mis. hasil `node -e "console.log(require('crypto').randomBytes(36).toString('base64url'))"` |
-| `ENV` | `production` |
 | `GEMINI_API_KEY` | kunci Gemini (opsional; tanpa ini Tanya Gari & AI peneliti nonaktif) |
+
+`ENV` tidak perlu diisi: fungsi Netlify selalu berjalan dalam mode produksi.
 
 Opsional: `GEMINI_MODEL` (bawaan `gemini-3.6-flash`), `GEMINI_FALLBACK_MODELS` (bawaan `gemini-3.5-flash-lite`),
 `AI_DEADLINE_MS` (bawaan 20000).
@@ -173,7 +174,7 @@ Opsional: `GEMINI_MODEL` (bawaan `gemini-3.6-flash`), `GEMINI_FALLBACK_MODELS` (
 ### Langkah 4 — Deploy ulang & periksa
 1. **Deploys → Trigger deploy → Deploy site** (variabel baru berlaku setelah deploy ulang).
 2. Buka `https://<situs>.netlify.app/api/v1/health` → `{"status":"ok",…}`.
-   `SERVER_NOT_CONFIGURED` berarti `DATABASE_URL`/`JWT_SECRET` belum benar.
+   `SERVER_NOT_CONFIGURED` menyebut nama variabel yang belum benar di `details`.
 3. Masuk sebagai peneliti → izinkan Tanya Gari per kelas bila diperlukan (ADR-018) → daftar periksa §8.
 
 ### Catatan

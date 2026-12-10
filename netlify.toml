@@ -10,6 +10,9 @@
 
 [build.environment]
   NODE_VERSION = "20"
+  # ENV bukan rahasia: nilainya ("production") kata biasa yang muncul di kode, sehingga pemindai rahasia
+  # Netlify dapat menggagalkan build. Variabel rahasia sungguhan (DATABASE_URL, JWT_SECRET, GEMINI_API_KEY) tetap dipindai.
+  SECRETS_SCAN_OMIT_KEYS = "ENV"
 
 [functions]
   directory = "netlify/functions"

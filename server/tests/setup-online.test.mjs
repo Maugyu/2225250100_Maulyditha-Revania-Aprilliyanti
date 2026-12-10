@@ -28,7 +28,7 @@ describe('siapkan-online', () => {
     const text = netlifyVariables({ url: URL_OK, geminiKey: 'abc' });
     const env = Object.fromEntries(text.trim().split('\n').map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]));
     expect(env.DATABASE_URL).toBe(URL_OK);
-    expect(configProblems(loadSettings(env))).toEqual([]);
+    expect(configProblems(loadSettings({ ...env, ENV: 'production' }))).toEqual([]);
   });
 
   it('membuat akun sekali saja walau dijalankan dua kali', async () => {
