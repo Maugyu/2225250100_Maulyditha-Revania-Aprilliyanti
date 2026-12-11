@@ -13,16 +13,22 @@ export function loadSettings(env = process.env) {
     jwtSecret: clean(env.JWT_SECRET) || DEV_SECRET,
     jwtExpireMinutes: num(env.JWT_EXPIRE_MINUTES, 480),
     geminiApiKey: clean(env.GEMINI_API_KEY),
-    // Fungsi Netlify sinkron dibatasi 60 detik: model cepat lebih dulu, cadangan bila sibuk (tenggat AI 20 detik).
-    geminiModel: env.GEMINI_MODEL || 'gemini-3.6-flash',
-    geminiFallbackModels: env.GEMINI_FALLBACK_MODELS ?? 'gemini-3.5-flash-lite',
-    aiDeadlineMs: num(env.AI_DEADLINE_MS, 20000),
+    // Fungsi Netlify sinkron dibatasi 60 detik: model cepat lebih dulu, cadangan bila sibuk (tenggat AI 25 detik).
+    geminiModel: env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
+    geminiFallbackModels: env.GEMINI_FALLBACK_MODELS ?? 'gemini-3.6-flash',
+    // Saran skor & ringkasan peneliti: utamakan ketelitian, bukan kecepatan (ADR-024).
+    geminiResearcherModel: env.GEMINI_RESEARCHER_MODEL || 'gemini-3.6-flash',
+    aiDeadlineMs: num(env.AI_DEADLINE_MS, 25000),
+    aiHedgeMs: num(env.AI_HEDGE_MS, 3500), // model cadangan ikut dipanggil bila model utama belum menjawab
+    aiResearcherDeadlineMs: 45000,
+    aiResearcherHedgeMs: 15000,
     aiCallsPerHour: num(env.AI_CALLS_PER_HOUR, 60),
     aiStudentCallsPerHour: num(env.AI_STUDENT_CALLS_PER_HOUR, 20),
   };
   s.isProduction = s.env === 'production';
   s.aiEnabled = Boolean(s.geminiApiKey);
   s.models = [...new Set([s.geminiModel, ...s.geminiFallbackModels.split(',').map((m) => m.trim()).filter(Boolean)])];
+  s.researcherModels = [...new Set([s.geminiResearcherModel, ...s.models])];
   return s;
 }
 

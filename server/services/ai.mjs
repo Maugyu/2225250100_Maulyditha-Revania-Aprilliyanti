@@ -22,65 +22,116 @@ export const SAFETY = ['HARM_CATEGORY_HARASSMENT', 'HARM_CATEGORY_HATE_SPEECH', 
 
 export class Blocked extends Error {}
 
-/** Panggil generateContent; coba model cadangan bila sibuk/habis waktu. Kembalikan teks. */
-export async function generate(body, settings, fetchImpl = fetch) {
-  if (!settings.aiEnabled) {
-    throw new AppError('AI_UNAVAILABLE', 'Fitur AI belum aktif. Isi GEMINI_API_KEY di pengaturan server.', 503);
-  }
-  const deadline = Date.now() + settings.aiDeadlineMs;
-  let lastError = null;
-  for (const [i, model] of settings.models.entries()) {
-    const remaining = deadline - Date.now();
-    if (remaining < 800) break; // tidak cukup waktu untuk model berikutnya
-    // Sisakan waktu untuk model cadangan: model selain yang terakhir memakai ±60% sisa tenggat.
-    const isLast = i === settings.models.length - 1;
-    const budget = isLast ? remaining : Math.min(remaining, Math.max(3000, Math.round(remaining * 0.6)));
-    let res;
-    try {
-      res = await fetchImpl(API_URL(model), {
-        method: 'POST',
-        headers: { 'x-goog-api-key': settings.geminiApiKey, 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-        signal: AbortSignal.timeout(budget),
-      });
-    } catch (e) {
-      console.warn(`Gemini (${model}) tidak dapat dihubungi: ${e?.name || 'Error'}`);
-      lastError = new AppError('AI_ERROR', 'Layanan AI sedang lambat atau tidak dapat dihubungi. Coba lagi sebentar lagi.', 502);
-      continue;
-    }
-    if (res.status !== 200) {
-      let detail = '';
-      try {
-        detail = String((await res.json())?.error?.message || '').slice(0, 200);
-      } catch {
-        /* abaikan */
-      }
-      // Jangan pernah mencatat kunci API; cukup status & pesan ringkas dari Google.
-      console.warn(`Gemini (${model}) menolak permintaan: ${res.status} ${detail}`);
-      lastError = new AppError(
-        'AI_ERROR',
-        HINTS[res.status] || 'Layanan AI sedang sibuk. Coba lagi sebentar lagi.',
-        502,
-        detail ? [{ field: 'gemini', issue: detail }] : null,
-      );
-      if (RETRYABLE.has(res.status)) continue;
-      throw lastError;
-    }
-    const data = await res.json();
-    if (data?.promptFeedback?.blockReason) throw new Blocked();
-    const cand = data?.candidates?.[0];
-    if (!cand?.content?.parts) {
-      if (['SAFETY', 'PROHIBITED_CONTENT', 'BLOCKLIST', 'SPII'].includes(cand?.finishReason)) throw new Blocked();
-      lastError = new AppError('AI_ERROR', 'Jawaban AI tidak dapat dibaca. Coba lagi.', 502);
-      continue;
-    }
-    if (['SAFETY', 'PROHIBITED_CONTENT', 'BLOCKLIST', 'SPII'].includes(cand.finishReason)) throw new Blocked();
-    return cand.content.parts.filter((p) => !p.thought).map((p) => p.text || '').join('');
-  }
-  throw lastError || new AppError('AI_ERROR', 'Layanan AI sedang bermasalah.', 502);
+const SLOW = 'Layanan AI sedang lambat atau tidak dapat dihubungi. Coba lagi sebentar lagi.';
+const BLOCK_REASONS = ['SAFETY', 'PROHIBITED_CONTENT', 'BLOCKLIST', 'SPII'];
+
+/** Galat sementara: layak dicoba dengan model lain (atau model yang sama sekali lagi bila `again`). */
+function transient(message, { again = false, quota = false, details = null } = {}) {
+  return Object.assign(new AppError('AI_ERROR', message, 502, details), { transient: true, again, quota });
 }
 
-/** Keluaran JSON terstruktur (fitur peneliti). */
+/** Satu panggilan ke satu model. Mengembalikan teks; melempar Blocked, galat sementara, atau galat tetap. */
+async function callModel(model, body, settings, fetchImpl, signal) {
+  let res;
+  let data;
+  try {
+    res = await fetchImpl(API_URL(model), {
+      method: 'POST',
+      headers: { 'x-goog-api-key': settings.geminiApiKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal,
+    });
+    data = await res.json().catch((e) => {
+      if (signal.aborted) throw e;
+      return null;
+    });
+  } catch (e) {
+    if (!signal.aborted) console.warn(`Gemini (${model}) tidak dapat dihubungi: ${e?.name || 'Error'}`);
+    throw transient(SLOW, { again: true });
+  }
+  if (res.status !== 200) {
+    const detail = String(data?.error?.message || '').slice(0, 200);
+    const thinking = body.generationConfig?.thinkingConfig;
+    if (res.status === 400 && thinking?.thinkingLevel === 'minimal' && /thinking level/i.test(detail)) {
+      // Sebagian model (mis. gemini-3.8-flash) tidak mendukung "minimal": ulangi dengan tingkat terendah berikutnya.
+      const generationConfig = { ...body.generationConfig, thinkingConfig: { thinkingLevel: 'low' } };
+      return callModel(model, { ...body, generationConfig }, settings, fetchImpl, signal);
+    }
+    // Jangan pernah mencatat kunci API; cukup status & pesan ringkas dari Google.
+    console.warn(`Gemini (${model}) menolak permintaan: ${res.status} ${detail}`);
+    const message = HINTS[res.status] || 'Layanan AI sedang sibuk. Coba lagi sebentar lagi.';
+    const details = detail ? [{ field: 'gemini', issue: detail }] : null;
+    // Kuota habis (429) tidak pulih dalam hitungan detik: pindah model, jangan ulangi model yang sama.
+    if (RETRYABLE.has(res.status)) throw transient(message, { again: res.status !== 429, quota: res.status === 429, details });
+    throw new AppError('AI_ERROR', message, 502, details);
+  }
+  const cand = data?.candidates?.[0];
+  if (data?.promptFeedback?.blockReason || BLOCK_REASONS.includes(cand?.finishReason)) throw new Blocked();
+  if (!cand?.content?.parts) {
+    console.warn(`Gemini (${model}) membalas kosong (${cand?.finishReason || 'tanpa alasan'})`);
+    throw transient('Jawaban AI tidak dapat dibaca. Coba lagi.', { again: true });
+  }
+  return cand.content.parts.filter((p) => !p.thought).map((p) => p.text || '').join('');
+}
+
+/**
+ * Panggil Gemini dan kembalikan { text, model } dari model yang lebih dulu berhasil.
+ * Kecepatan Gemini sangat berubah-ubah (1–30 detik), jadi model cadangan ikut dipanggil bila model sebelumnya
+ * gagal ATAU belum menjawab dalam aiHedgeMs; panggilan yang kalah dibatalkan. Seluruhnya dibatasi aiDeadlineMs.
+ */
+export function generate(body, settings, fetchImpl = fetch) {
+  if (!settings.aiEnabled) {
+    return Promise.reject(new AppError('AI_UNAVAILABLE', 'Fitur AI belum aktif. Isi GEMINI_API_KEY di pengaturan server.', 503));
+  }
+  return new Promise((resolve, reject) => {
+    const abort = new AbortController();
+    const plan = settings.models.map((model) => ({ model, retry: false }));
+    let running = 0;
+    let done = false;
+    let hedge = null;
+    let lastError = null;
+
+    const finish = (settle, value) => {
+      if (done) return;
+      done = true;
+      clearTimeout(hedge);
+      clearTimeout(deadline);
+      settle(value);
+      abort.abort();
+    };
+    const deadline = setTimeout(() => finish(reject, lastError || transient(SLOW)), settings.aiDeadlineMs);
+
+    const startNext = () => {
+      clearTimeout(hedge);
+      if (done || !plan.length) return;
+      const { model, retry } = plan.shift();
+      running += 1;
+      const t0 = Date.now();
+      if (plan.length) hedge = setTimeout(startNext, settings.aiHedgeMs);
+      callModel(model, body, settings, fetchImpl, abort.signal).then(
+        (text) => {
+          if (!done) console.info(`Gemini (${model}) menjawab dalam ${Date.now() - t0} ms`);
+          finish(resolve, { text, model });
+        },
+        (e) => {
+          running -= 1;
+          if (done) return;
+          if (!e.transient) {
+            finish(reject, e);
+            return;
+          }
+          if (!lastError?.quota) lastError = e; // "kuota habis" lebih berguna bagi pengguna daripada "sibuk"
+          if (e.again && !retry) plan.push({ model, retry: true });
+          if (plan.length) startNext();
+          else if (!running) finish(reject, lastError);
+        },
+      );
+    };
+    startNext();
+  });
+}
+
+/** Keluaran JSON terstruktur (fitur peneliti): { data, model }. Boleh lebih lama agar saran skor lebih teliti. */
 export async function callGeminiJson(system, prompt, schema, settings, fetchImpl) {
   const body = {
     system_instruction: { parts: [{ text: system }] },
@@ -93,15 +144,16 @@ export async function callGeminiJson(system, prompt, schema, settings, fetchImpl
       thinkingConfig: { thinkingLevel: 'low' },
     },
   };
-  let text;
+  const patient = { ...settings, models: settings.researcherModels, aiDeadlineMs: settings.aiResearcherDeadlineMs, aiHedgeMs: settings.aiResearcherHedgeMs };
+  let out;
   try {
-    text = await generate(body, settings, fetchImpl);
+    out = await generate(body, patient, fetchImpl);
   } catch (e) {
     if (e instanceof Blocked) throw new AppError('AI_BLOCKED', 'Permintaan diblokir filter keamanan AI.', 422);
     throw e;
   }
   try {
-    return JSON.parse(text);
+    return { data: JSON.parse(out.text), model: out.model };
   } catch {
     throw new AppError('AI_ERROR', 'Jawaban AI tidak dapat dibaca. Coba lagi.', 502);
   }

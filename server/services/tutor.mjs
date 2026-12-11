@@ -6,6 +6,7 @@
  * - PP-13 / MLE: bertanya & mengarahkan, tidak mengambil alih berpikir siswa.
  * - Data pribadi (email, nomor HP) dihapus sebelum dikirim ke Google.
  */
+import { AppError } from '../lib/errors.mjs';
 import { parseNumber } from './scoring.mjs';
 import { Blocked, SAFETY, generate } from './ai.mjs';
 
@@ -171,12 +172,15 @@ async function converse(ctx, history, question, step, settings, fetchImpl) {
     system_instruction: { parts: [{ text: TUTOR_SYSTEM }] },
     contents,
     safetySettings: SAFETY,
-    // thinkingLevel rendah: balasan cepat untuk percakapan siswa.
-    generationConfig: { temperature: 0.5, maxOutputTokens: 1000, thinkingConfig: { thinkingLevel: 'low' } },
+    // Tanpa "berpikir" panjang: terukur 1–4 detik, sedangkan tingkat "low" bisa 5–30 detik (ADR-024).
+    generationConfig: { temperature: 0.5, maxOutputTokens: 1000, thinkingConfig: { thinkingLevel: 'minimal' } },
   };
   let raw;
+  let model = settings.geminiModel;
   try {
-    raw = (await generate(body, settings, fetchImpl)).trim();
+    const out = await generate(body, settings, fetchImpl);
+    raw = out.text.trim();
+    model = out.model;
   } catch (e) {
     if (e instanceof Blocked) {
       return {
@@ -185,14 +189,17 @@ async function converse(ctx, history, question, step, settings, fetchImpl) {
           'Kalau ada yang mengganggumu, ceritakan ke orang tua atau gurumu ya.',
         choices: [],
         status: 'blocked',
+        model,
       };
     }
+    // Batas gratis Gemini dihitung per menit untuk satu kunci, jadi dipakai bersama seluruh kelas.
+    if (e.quota) throw new AppError('AI_BUSY', 'Gari sedang ditanya banyak teman. Tunggu sekitar 1 menit, lalu kirim lagi, ya.', 503);
     throw e;
   }
   const [reply, choices] = splitChoices(raw, step);
-  if (!reply) return { reply: 'Gari belum menemukan kata-kata yang pas. Coba tanyakan dengan cara lain, ya.', choices: [], status: 'blocked' };
-  if (leaksAnswer(reply, step)) return { reply: fallbackHint(step), choices: DEFAULT_CHOICES.slice(0, 2), status: 'leak_replaced' };
-  return { reply: reply.slice(0, 1200), choices, status: 'ok' };
+  if (!reply) return { reply: 'Gari belum menemukan kata-kata yang pas. Coba tanyakan dengan cara lain, ya.', choices: [], status: 'blocked', model };
+  if (leaksAnswer(reply, step)) return { reply: fallbackHint(step), choices: DEFAULT_CHOICES.slice(0, 2), status: 'leak_replaced', model };
+  return { reply: reply.slice(0, 1200), choices, status: 'ok', model };
 }
 
 export const askStep = ({ content, step, question, history, currentAnswer, feedbackCode, settings, fetchImpl }) =>

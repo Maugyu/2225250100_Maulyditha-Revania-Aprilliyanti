@@ -227,3 +227,23 @@
   dan jalur VPS/Docker; produksi gratis memakai `server/`. Setiap perubahan kontrak API, skema, atau aturan pedagogis di
   server harus diterapkan di **keduanya** (atau backend Python dinyatakan usang lewat ADR baru). Tes server JS (50 tes,
   PostgreSQL sungguhan via pglite) mem-port tes Python. Fitur Python yang tidak ikut: `/docs` OpenAPI (memang nonaktif di produksi).
+
+## ADR-024 — Panggilan Gemini berlapis agar Tanya Gari tetap responsif
+
+- **Konteks:** Siswa menerima "Layanan AI sedang lambat". Pengukuran 11 Desember 2026 (prompt Gari asli, masing-masing 3 kali):
+  `gemini-3.6-flash` dengan `thinkingLevel: low` 5,6 dtk, 26,2 dtk, dan > 30 dtk; dengan `minimal` 1,4 dan 4,4 dtk (sekali 503).
+  Semua model sesekali melonjak atau menjawab 503.
+- **Keputusan (server Netlify, `server/services/ai.mjs`):**
+  1. Chat siswa memakai `thinkingLevel: minimal`; model yang tidak mendukungnya otomatis diulang dengan `low`.
+  2. Model cadangan ikut dipanggil bila model sebelumnya gagal atau belum menjawab dalam 3,5 detik (`AI_HEDGE_MS`);
+     yang berhasil lebih dulu dipakai. Galat sementara diulang sekali per model, kecuali kuota habis (429).
+  3. Tenggat total 25 detik untuk siswa (`AI_DEADLINE_MS`), 45 detik untuk AI peneliti (tetap `low` agar lebih teliti).
+  4. `ai_chats.model` dan `ai_logs.model` mencatat model yang benar-benar menjawab. Baris sebelum perubahan ini selalu
+     mencatat model utama.
+  5. Urutan model chat dibalik: utama `gemini-3.5-flash-lite` (±1,3 dtk), cadangan `gemini-3.6-flash`, karena kuota gratis model
+     cadangan habis saat pengujian. Uji 7 balasan termasuk desakan meminta jawaban: tidak ada kebocoran kunci (sampel kecil).
+     AI peneliti tetap mengutamakan `gemini-3.6-flash` (`GEMINI_RESEARCHER_MODEL`).
+  6. Batas gratis terukur untuk `gemini-3.5-flash-lite`: 15 permintaan per menit per kunci, **dipakai bersama seluruh kelas**.
+     Saat tercapai siswa mendapat `503 AI_BUSY` yang menyuruh menunggu ±1 menit.
+- **Konsekuensi:** Saat Gemini lambat, satu pertanyaan bisa memakai dua kuota. Pengaman ADR-018 tidak berubah (kunci tidak dikirim,
+  cek bocoran jawaban). Backend Python (lokal) belum memakai panggilan berlapis; kontrak API sama.

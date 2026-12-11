@@ -284,7 +284,7 @@ Parameter: `assessment_id`, `indicator`, `blind=true`. **200** daftar `item_resp
 
 - `question` 2–300 karakter; `history` ≤ 12 giliran; `feedback_code` opsional, harus salah satu kode umpan balik yang dikenal (422 bila tidak).
 - Respons `200`: `{"reply": "…", "choices": ["Aku coba dulu", "Masih bingung"], "status": "ok"}`. `status` ∈ `ok | blocked | leak_replaced`; `choices` 0–3 balasan singkat untuk siswa, pilihan yang memuat kunci jawaban dibuang.
-- Galat: `403 AI_NOT_ALLOWED`, `403 AI_SUPERVISION_REQUIRED`, `404 NOT_FOUND`, `429 AI_RATE_LIMIT`, `502 AI_ERROR`, `503 AI_UNAVAILABLE`.
+- Galat: `403 AI_NOT_ALLOWED`, `403 AI_SUPERVISION_REQUIRED`, `404 NOT_FOUND`, `429 AI_RATE_LIMIT`, `502 AI_ERROR`, `503 AI_UNAVAILABLE`, `503 AI_BUSY` (batas per menit Gemini tercapai; hanya server Netlify).
 
 ### 3.25 `POST /ai/chat` — obrolan umum Tanya Gari dari bilah samping *(ADR-021)*
 

@@ -225,7 +225,7 @@ export default [
     method: 'GET',
     path: '/researcher/ai/status',
     auth: 'researcher',
-    handler: ({ settings }) => ({ enabled: settings.aiEnabled, model: settings.aiEnabled ? settings.geminiModel : null }),
+    handler: ({ settings }) => ({ enabled: settings.aiEnabled, model: settings.aiEnabled ? settings.geminiResearcherModel : null }),
   },
   {
     method: 'POST',
@@ -243,13 +243,13 @@ export default [
       if (!settings.aiEnabled) throw new AppError('AI_UNAVAILABLE', 'Fitur AI belum aktif. Isi GEMINI_API_KEY di pengaturan server.', 503);
       await checkResearcherRate(db, user.id, settings.aiCallsPerHour);
       const prompt = ai.buildScorePrompt(ir.prompt, ir.response, ir.indicators, ir.answer_key);
-      const raw = await ai.callGeminiJson(ai.SCORE_SYSTEM, prompt, ai.SCORE_SCHEMA, settings, fetchImpl);
+      const { data: raw, model } = await ai.callGeminiJson(ai.SCORE_SYSTEM, prompt, ai.SCORE_SCHEMA, settings, fetchImpl);
       const result = ai.cleanSuggestions(raw, ir.indicators);
       await db.q(
         "INSERT INTO ai_logs (researcher_id, kind, item_response_id, model, output) VALUES ($1, 'score_suggestion', $2, $3, $4)",
-        [user.id, ir.id, settings.geminiModel, json(result)],
+        [user.id, ir.id, model, json(result)],
       );
-      return { ...result, model: settings.geminiModel };
+      return { ...result, model };
     },
   },
   {
@@ -276,15 +276,15 @@ export default [
       if (!settings.aiEnabled) throw new AppError('AI_UNAVAILABLE', 'Fitur AI belum aktif. Isi GEMINI_API_KEY di pengaturan server.', 503);
       await checkResearcherRate(db, user.id, settings.aiCallsPerHour);
       const prompt = ai.buildSummaryPrompt(unit.title, steps[steps.length - 1]?.prompt || '', rows);
-      const raw = await ai.callGeminiJson(ai.SUMMARY_SYSTEM, prompt, ai.SUMMARY_SCHEMA, settings, fetchImpl);
+      const { data: raw, model } = await ai.callGeminiJson(ai.SUMMARY_SYSTEM, prompt, ai.SUMMARY_SCHEMA, settings, fetchImpl);
       const result = {};
       for (const k of ['understood', 'misconceptions', 'confidence_pattern', 'teaching_suggestions']) result[k] = raw?.[k] ?? null;
       result.reflection_count = rows.length;
       await db.q(
         "INSERT INTO ai_logs (researcher_id, kind, scope, model, output) VALUES ($1, 'reflection_summary', $2, $3, $4)",
-        [user.id, `${c.code}/${unit.slug}`, settings.geminiModel, json(result)],
+        [user.id, `${c.code}/${unit.slug}`, model, json(result)],
       );
-      return { ...result, model: settings.geminiModel };
+      return { ...result, model };
     },
   },
 ];

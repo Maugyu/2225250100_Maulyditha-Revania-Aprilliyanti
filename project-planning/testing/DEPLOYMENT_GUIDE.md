@@ -168,8 +168,9 @@ Netlify → situs → **Site configuration → Environment variables → Add a v
 
 `ENV` tidak perlu diisi: fungsi Netlify selalu berjalan dalam mode produksi.
 
-Opsional: `GEMINI_MODEL` (bawaan `gemini-3.6-flash`), `GEMINI_FALLBACK_MODELS` (bawaan `gemini-3.5-flash-lite`),
-`AI_DEADLINE_MS` (bawaan 20000).
+Opsional: `GEMINI_MODEL` (bawaan `gemini-3.5-flash-lite`), `GEMINI_FALLBACK_MODELS` (bawaan `gemini-3.6-flash`),
+`GEMINI_RESEARCHER_MODEL` (bawaan `gemini-3.6-flash`),
+`AI_DEADLINE_MS` (bawaan 25000), `AI_HEDGE_MS` (bawaan 3500).
 
 ### Langkah 4 — Deploy ulang & periksa
 1. **Deploys → Trigger deploy → Deploy site** (variabel baru berlaku setelah deploy ulang).
@@ -178,7 +179,7 @@ Opsional: `GEMINI_MODEL` (bawaan `gemini-3.6-flash`), `GEMINI_FALLBACK_MODELS` (
 3. Masuk sebagai peneliti → izinkan Tanya Gari per kelas bila diperlukan (ADR-018) → daftar periksa §8.
 
 ### Catatan
-- Batas fungsi sinkron Netlify (dokumentasi): 60 detik; panggilan Gemini dibatasi tenggat 20 detik termasuk model cadangan.
+- Batas fungsi sinkron Netlify (dokumentasi): 60 detik; panggilan Gemini dibatasi tenggat 25 detik termasuk model cadangan (ADR-024).
 - Pembatas login & kuota AI disimpan di basis data (tabel `login_failures`, `ai_chats`, `ai_logs`) sehingga tetap
   berlaku walau fungsi berjalan di banyak instans.
 - Rute halaman SPA didaftar satu per satu di `netlify.toml` (bukan `/*`) agar tidak menutupi `/api/*`;

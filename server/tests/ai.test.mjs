@@ -177,6 +177,56 @@ describe('Tanya Gari (ADR-018/020/021)', () => {
     expect((await ask(t, hs, await ojek(t, hs))).status).toBe(200);
   });
 
+  it('model utama macet: cadangan ikut dipanggil, dan model yang menjawab tercatat', async () => {
+    const t = await setup({ ai: true, env: { AI_HEDGE_MS: '30' } });
+    await enableClass(t);
+    const hs = await t.login();
+    t.gemini.queue.push('macet');
+    const r = await ask(t, hs, await ojek(t, hs));
+    expect(r.status).toBe(200);
+    expect(Object.keys(r.json).sort()).toEqual(['choices', 'reply', 'status']); // model tidak dikirim ke siswa
+    expect((await t.db.one('SELECT model FROM ai_chats')).model).toBe('cadangan');
+  });
+
+  it('semua model macet: berhenti di tenggat dengan pesan ramah, tidak tercatat sebagai percakapan', async () => {
+    const t = await setup({ ai: true, env: { AI_HEDGE_MS: '10', AI_DEADLINE_MS: '80' } });
+    await enableClass(t);
+    const hs = await t.login();
+    const act = await ojek(t, hs);
+    t.gemini.queue.push('macet', 'macet');
+    const r = await ask(t, hs, act);
+    expect(r.status).toBe(502);
+    expect(r.json.error.message).toContain('sedang lambat');
+    expect((await t.db.one('SELECT count(*)::int AS n FROM ai_chats')).n).toBe(0);
+  });
+
+  it('semua model sibuk sesaat: dicoba sekali lagi; kuota habis tidak diulang', async () => {
+    const t = await setup({ ai: true });
+    await enableClass(t);
+    const hs = await t.login();
+    const act = await ojek(t, hs);
+    const busy = [503, { error: { message: 'high demand' } }];
+    t.gemini.queue.push(busy, busy);
+    expect((await ask(t, hs, act)).status).toBe(200);
+    expect(t.gemini.calls).toHaveLength(3);
+    const quota = [429, { error: { message: 'quota' } }];
+    t.gemini.queue.push(quota, quota);
+    const r = await ask(t, hs, act);
+    expect(r.status).toBe(503);
+    expect(r.json.error.code).toBe('AI_BUSY');
+    expect(r.json.error.message).toContain('1 menit');
+    expect(t.gemini.calls).toHaveLength(5);
+  });
+
+  it('model tanpa dukungan "minimal" diulang dengan tingkat berpikir "low"', async () => {
+    const t = await setup({ ai: true });
+    await enableClass(t);
+    const hs = await t.login();
+    t.gemini.queue.push([400, { error: { message: 'Thinking level MINIMAL is not supported for this model.' } }]);
+    expect((await ask(t, hs, await ojek(t, hs))).status).toBe(200);
+    expect(t.gemini.calls.map((c) => [c.url.includes('utama'), c.body.generationConfig.thinkingConfig.thinkingLevel])).toEqual([[true, 'minimal'], [true, 'low']]);
+  });
+
   it('percakapan tercatat & bisa diekspor peneliti', async () => {
     const t = await setup({ ai: true });
     await enableClass(t);

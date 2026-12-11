@@ -25,11 +25,13 @@ async function checkRate(db, userId, limit) {
   if (r.n >= limit) throw new AppError('AI_RATE_LIMIT', `Batas ${limit} pertanyaan AI per jam tercapai. Coba lagi nanti.`, 429);
 }
 
-async function logChat(db, user, activityId, stepKey, question, result, settings) {
+/** Simpan percakapan beserta model yang benar-benar menjawab, lalu kembalikan bagian untuk siswa. */
+async function logChat(db, user, activityId, stepKey, question, { model, ...result }) {
   await db.q(
     'INSERT INTO ai_chats (user_id, activity_id, step_key, question, reply, status, model) VALUES ($1, $2, $3, $4, $5, $6, $7)',
-    [user.id, activityId, stepKey, redact(question), result.reply, result.status, settings.geminiModel],
+    [user.id, activityId, stepKey, redact(question), result.reply, result.status, model],
   );
+  return result;
 }
 
 export default [
@@ -71,8 +73,7 @@ export default [
         settings,
         fetchImpl,
       });
-      await logChat(db, user, act.id, step.key, p.question, result, settings);
-      return result;
+      return logChat(db, user, act.id, step.key, p.question, result);
     },
   },
   {
@@ -93,8 +94,7 @@ export default [
       ).map((u) => u.title);
       await checkRate(db, user.id, settings.aiStudentCallsPerHour);
       const result = await askGeneral({ question: p.question, history: p.history, units, settings, fetchImpl });
-      await logChat(db, user, null, null, p.question, result, settings);
-      return result;
+      return logChat(db, user, null, null, p.question, result);
     },
   },
 ];

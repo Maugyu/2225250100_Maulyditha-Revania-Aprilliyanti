@@ -31,6 +31,10 @@ export function fakeGemini() {
   const fetchImpl = async (url, init) => {
     calls.push({ url, headers: init.headers, body: JSON.parse(init.body) });
     const next = queue.shift() || [200, textReply('Coba cek tandanya dulu, ya!')];
+    if (next === 'macet') {
+      // Gemini tidak pernah menjawab sampai dibatalkan.
+      return new Promise((_, rej) => init.signal.addEventListener('abort', () => rej(new DOMException('batal', 'AbortError'))));
+    }
     if (next instanceof Error) throw next;
     const [status, payload] = next;
     return new Response(JSON.stringify(payload), { status });
@@ -49,6 +53,7 @@ export async function setup({ ai = false, env = {} } = {}) {
     GEMINI_API_KEY: ai ? 'kunci-uji' : '',
     GEMINI_MODEL: 'utama',
     GEMINI_FALLBACK_MODELS: 'cadangan',
+    GEMINI_RESEARCHER_MODEL: 'utama',
     ...env,
   });
   const app = createApp({ db, settings, fetchImpl: gemini.fetchImpl });
